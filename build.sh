@@ -13,12 +13,9 @@ cd "${CODEBASE_LOCATION}" || {
 }
 
 # ===============================
-# 🧠 Set Java version dynamically
+# Set Java version dynamically
 # ===============================
 case "$JAVA_VERSION" in
-  11)
-    JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
-    ;;
   17)
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
     ;;
@@ -26,34 +23,39 @@ case "$JAVA_VERSION" in
     JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
     ;;
   *)
-    logErrorMessage "❗ Unsupported JAVA_VERSION: $JAVA_VERSION. Defaulting to Java 17"
+    logErrorMessage "Unsupported JAVA_VERSION: $JAVA_VERSION. Defaulting to Java 17"
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
     ;;
 esac
+
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
-logInfoMessage "✅ Using Java: $(java -version 2>&1 | head -n 1)"
-logInfoMessage "👉 java path: $(command -v java)"
+logInfoMessage "Using Java: $(java -version 2>&1 | head -n 1)"
+logInfoMessage "Java path: $(command -v java)"
 
 # ===============================
-# 🧠 Set Gradle version dynamically
+# Set Gradle version dynamically
 # ===============================
 case "$GRADLE_VERSION" in
-  7.4.2)
-    GRADLE_PATH="/opt/gradle/gradle-7.4.2"
-    ;;
   8.4)
     GRADLE_PATH="/opt/gradle/gradle-8.4"
     ;;
   8.9)
     GRADLE_PATH="/opt/gradle/gradle-8.9"
     ;;
+  9.4.1)
+    GRADLE_PATH="/opt/gradle/gradle-9.4.1"
+    ;;
   *)
-    logErrorMessage "❗ Unsupported GRADLE_VERSION: $GRADLE_VERSION. Defaulting to 7.4.2"
-    GRADLE_PATH="/opt/gradle/gradle-7.4.2"
+    logErrorMessage "Unsupported GRADLE_VERSION: $GRADLE_VERSION. Defaulting to 9.4.1"
+    GRADLE_PATH="/opt/gradle/gradle-9.4.1"
     ;;
 esac
+
+export GRADLE_HOME="$GRADLE_PATH"
+export PATH="$GRADLE_HOME/bin:$PATH"
+
 
 if [[ -d "$GRADLE_PATH" ]]; then
   export GRADLE_HOME="$GRADLE_PATH"
