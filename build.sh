@@ -36,23 +36,18 @@ export PATH="$JAVA_HOME/bin:$PATH"
 logInfoMessage "Using Java: $(java -version 2>&1 | head -n 1)"
 logInfoMessage "Java path: $(command -v java)"
 
+
 # ===============================
 # Configure Corporate Proxy CA
 # ===============================
 
 PROXY_CA_CERT="${PROXY_CA_CERT:-/src/trendmicro-root.crt}"
-CERT_ALIAS="sase-swg-root-ca"
 
 JAVA_TRUSTSTORE="$JAVA_HOME/lib/security/cacerts"
 TRUSTSTORE_PASSWORD="changeit"
 
 # Create custom truststore in writable workspace
 CUSTOM_TRUSTSTORE="${WORKSPACE}/custom-cacerts"
-
-if [[ ! -f "$PROXY_CA_CERT" ]]; then
-    logErrorMessage "❌ Corporate proxy certificate not found: $PROXY_CA_CERT"
-    exit 1
-fi
 
 if [[ ! -r "$JAVA_TRUSTSTORE" ]]; then
     logErrorMessage "❌ Java truststore is not readable: $JAVA_TRUSTSTORE"
@@ -64,8 +59,7 @@ if [[ ! -w "$WORKSPACE" ]]; then
     exit 1
 fi
 
-logInfoMessage "Corporate CA certificate: $PROXY_CA_CERT"
-ls -ltr "$PROXY_CA_CERT"
+logInfoMessage "Corporate CA certificates: $PROXY_CA_CERT"
 
 logInfoMessage "Creating custom Java truststore"
 
@@ -74,41 +68,68 @@ if ! cp "$JAVA_TRUSTSTORE" "$CUSTOM_TRUSTSTORE"; then
     exit 1
 fi
 
-# Import corporate CA into custom truststore
-if keytool -importcert \
-    -trustcacerts \
-    -noprompt \
-    -alias "$CERT_ALIAS" \
-    -file "$PROXY_CA_CERT" \
-    -keystore "$CUSTOM_TRUSTSTORE" \
-    -storepass "$TRUSTSTORE_PASSWORD"; then
+# Split comma-separated certificate paths
+IFS=',' read -ra CERT_FILES <<< "$PROXY_CA_CERT"
 
-    logInfoMessage "✅ Corporate proxy CA imported into custom truststore"
+# Import and verify each certificate
+for CERT_FILE in "${CERT_FILES[@]}"; do
 
-else
-    logErrorMessage "❌ Failed to import corporate proxy CA"
-    exit 1
-fi
+    # Remove leading/trailing whitespace
+    CERT_FILE="$(echo "$CERT_FILE" | xargs)"
 
-# Verify certificate in custom truststore
-if keytool -list \
-    -keystore "$CUSTOM_TRUSTSTORE" \
-    -storepass "$TRUSTSTORE_PASSWORD" \
-    -alias "$CERT_ALIAS" >/dev/null 2>&1; then
+    [[ -z "$CERT_FILE" ]] && continue
 
-    logInfoMessage "✅ Corporate proxy CA verification successful"
+    CERT_ALIAS="$(basename "$CERT_FILE")"
+    CERT_ALIAS="${CERT_ALIAS%.*}"
 
-else
-    logErrorMessage "❌ Corporate proxy CA verification failed"
-    exit 1
-fi
+    logInfoMessage "Processing corporate CA: $CERT_FILE"
+    logInfoMessage "Certificate alias: $CERT_ALIAS"
 
+    if [[ ! -f "$CERT_FILE" ]]; then
+        logErrorMessage "❌ Certificate not found: $CERT_FILE"
+        exit 1
+    fi
+
+    if ! keytool -importcert \
+        -trustcacerts \
+        -noprompt \
+        -alias "$CERT_ALIAS" \
+        -file "$CERT_FILE" \
+        -keystore "$CUSTOM_TRUSTSTORE" \
+        -storepass "$TRUSTSTORE_PASSWORD"; then
+
+        logErrorMessage "❌ Failed to import certificate: $CERT_FILE"
+        exit 1
+    fi
+
+    logInfoMessage "✅ Certificate imported: $CERT_ALIAS"
+
+    # Verify imported certificate
+    if keytool -list \
+        -keystore "$CUSTOM_TRUSTSTORE" \
+        -storepass "$TRUSTSTORE_PASSWORD" \
+        -alias "$CERT_ALIAS" >/dev/null 2>&1; then
+
+        logInfoMessage "✅ Certificate verification successful: $CERT_ALIAS"
+
+    else
+        logErrorMessage "❌ Certificate verification failed: $CERT_ALIAS"
+        exit 1
+    fi
+
+done
+
+logInfoMessage "✅ All corporate CA certificates imported and verified successfully"
+
+# ===============================
 # Configure Java to use custom truststore
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} \
--Djavax.net.ssl.trustStore=$CUSTOM_TRUSTSTORE \
--Djavax.net.ssl.trustStorePassword=$TRUSTSTORE_PASSWORD"
+# ===============================
+
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djavax.net.ssl.trustStore=${CUSTOM_TRUSTSTORE} -Djavax.net.ssl.trustStorePassword=${TRUSTSTORE_PASSWORD}"
 
 logInfoMessage "Custom Java truststore configured: $CUSTOM_TRUSTSTORE"
+
+logInfoMessage "JAVA_TOOL_OPTIONS: $JAVA_TOOL_OPTIONS"
 
 # ===============================
 # Set Gradle version dynamically
